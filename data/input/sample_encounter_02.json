@@ -1,0 +1,11 @@
+{
+  "encounter_id": "ENC-20260331-002",
+  "patient_id": "PT-87654321",
+  "dob": "1978-09-25",
+  "sex": "M",
+  "encounter_date": "2026-03-31",
+  "encounter_type": "office_visit",
+  "provider": "Dr. B. Jones, MD",
+  "specialty": "Internal Medicine",
+  "note_text": "OFFICE VISIT NOTE\n\nChief Complaint: Follow-up for chronic low back pain\n\nHPI: 47-year-old male presents for follow-up of chronic low back pain, lumbar region, duration 18 months. Pain 6/10, worse with prolonged sitting. No radiation to extremities. Prior MRI showed mild L4-L5 disc degeneration without herniation. Patient also reports new onset fatigue and increased thirst x 3 weeks.\n\nAssessment:\n1. Chronic low back pain, lumbar region\n2. Degenerative disc disease L4-L5\n3. Rule out type 2 diabetes mellitus (new labs ordered — fasting glucose, HbA1c)\n\nPlan:\n- Continue ibuprofen 600mg TID as needed\n- Physical therapy referral\n- Fasting glucose and HbA1c labs\n- Return to clinic in 4 weeks\n\nProcedures: Office visit, established patient, moderate medical decision making\nTime: 25 minutes face-to-face"
+}

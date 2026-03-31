@@ -1,0 +1,371 @@
+phases:
+  # ── Stage 1: Extract structured data from clinical notes ──────────────────
+  parse-clinical-notes:
+    mode: command
+    directive: |
+      Extract clinical data from raw encounter notes in data/input/ using Python.
+      Reads all .txt and .json files, outputs parsed JSON to data/output/parsed/.
+    capabilities:
+      mutates_state: true
+      writes_files: true
+    command:
+      program: python3
+      args:
+        - "-c"
+        - |
+          import os, json, re, glob
+          from datetime import datetime
+
+          input_dir = "data/input"
+          output_dir = "data/output/parsed"
+          os.makedirs(output_dir, exist_ok=True)
+
+          def parse_note(text, filename):
+              result = {
+                "source_file": filename,
+                "parsed_at": datetime.now().isoformat(),
+                "diagnoses_raw": [],
+                "procedures_raw": [],
+                "symptoms_raw": [],
+                "medications_raw": [],
+                "uncertain_terms": []
+              }
+              # Extract diagnosis lines
+              diag_patterns = [
+                r'(?:diagnosis|diagnoses|impression|assessment)[:\s]+([^\n]+)',
+                r'(?:dx|Dx)[:\s]+([^\n]+)',
+                r'(?:final diagnosis)[:\s]+([^\n]+)'
+              ]
+              for pat in diag_patterns:
+                  for m in re.finditer(pat, text, re.IGNORECASE):
+                      result["diagnoses_raw"].append(m.group(1).strip())
+              # Extract procedures
+              proc_patterns = [
+                r'(?:procedure|operation|surgery)[:\s]+([^\n]+)',
+                r'(?:performed|completed)[:\s]+([^\n]+)'
+              ]
+              for pat in proc_patterns:
+                  for m in re.finditer(pat, text, re.IGNORECASE):
+                      result["procedures_raw"].append(m.group(1).strip())
+              # Extract symptoms
+              sym_patterns = [
+                r'(?:chief complaint|presenting with|presents with|symptoms?)[:\s]+([^\n]+)',
+                r'(?:c/c|CC)[:\s]+([^\n]+)'
+              ]
+              for pat in sym_patterns:
+                  for m in re.finditer(pat, text, re.IGNORECASE):
+                      result["symptoms_raw"].append(m.group(1).strip())
+              # Flag uncertain language
+              uncertain_words = ['possible', 'probable', 'suspected', 'rule out', 'r/o', 'cannot exclude', 'likely', 'questionable']
+              for word in uncertain_words:
+                  for line in text.split('\n'):
+                      if word.lower() in line.lower():
+                          result["uncertain_terms"].append({"term": word, "context": line.strip()})
+              return result
+
+          processed = 0
+          for filepath in glob.glob(f"{input_dir}/*.txt") + glob.glob(f"{input_dir}/*.json"):
+              fname = os.path.basename(filepath)
+              with open(filepath) as f:
+                  content = f.read()
+              if filepath.endswith('.json'):
+                  data = json.loads(content)
+                  text = data.get('note_text', json.dumps(data))
+              else:
+                  text = content
+              parsed = parse_note(text, fname)
+              out_path = os.path.join(output_dir, fname.rsplit('.',1)[0] + '_parsed.json')
+              with open(out_path, 'w') as f:
+                  json.dump(parsed, f, indent=2)
+              processed += 1
+              print(f"Parsed: {fname} -> {out_path}")
+
+          summary = {"files_processed": processed, "output_dir": output_dir}
+          with open(os.path.join(output_dir, "_summary.json"), "w") as f:
+              json.dump(summary, f, indent=2)
+          print(f"\nTotal processed: {processed}")
+      cwd_mode: project_root
+      timeout_secs: 60
+    retry_policy:
+      max_attempts: 2
+      delay_secs: 5
+
+  # ── Stage 2: AI-powered term extraction and entity normalization ──────────
+  extract-clinical-entities:
+    mode: agent
+    agent: note-parser
+    directive: |
+      Read all parsed JSON files from data/output/parsed/ (excluding _summary.json).
+      For each file, perform deep clinical entity extraction:
+
+      1. Normalize raw diagnosis strings into structured entities:
+         - canonical_term: standardized medical terminology
+         - suspected: true/false (based on uncertain_terms flagged in parsing)
+         - severity: mild/moderate/severe/unspecified
+         - chronicity: acute/chronic/acute-on-chronic/unspecified
+         - laterality: left/right/bilateral/unspecified
+
+      2. Normalize procedures into:
+         - procedure_name: canonical name
+         - approach: open/laparoscopic/endoscopic/percutaneous/unspecified
+         - body_site: specific anatomical location
+
+      3. For each note, produce a coding_ready.json file in data/output/entities/
+         with all normalized entities, confidence levels, and source quotes.
+
+      4. Flag any note where extraction confidence is < 0.7 for potential re-parse.
+
+      Use sequential-thinking to reason through complex multi-condition cases.
+      Write one *_entities.json file per source note into data/output/entities/.
+    capabilities:
+      mutates_state: true
+      writes_files: true
+
+  # ── Stage 3: Map to ICD-10-CM and CPT codes ───────────────────────────────
+  map-to-codes:
+    mode: agent
+    agent: code-mapper
+    directive: |
+      Read all entity files from data/output/entities/.
+      For each case, map extracted clinical entities to billing codes:
+
+      1. ICD-10-CM mapping for each diagnosis:
+         - Look up codes in data/reference/icd10_index.json (if available)
+         - Select most specific code (4th, 5th, 6th, 7th character as appropriate)
+         - Apply combination codes where documented conditions are linked
+         - Apply sequencing rules (principal diagnosis first for inpatient)
+         - Note "code also" and "use additional code" requirements
+
+      2. CPT mapping for each procedure:
+         - Select appropriate E/M level for office visits based on documented complexity
+         - Map surgical procedures to CPT with correct approach modifier
+         - Add appropriate modifiers (-25, -51, -59, -RT, -LT, -50 as applicable)
+
+      3. Confidence classification:
+         - high: specific code supported by explicit documentation
+         - medium: plausible code but documentation could be more specific
+         - low: code requires query or more documentation
+         - manual-review: uncertain diagnosis or complex coding scenario
+
+      4. Write coding worksheet to data/output/worksheets/<case_id>_worksheet.json
+         Include all candidate codes, confidence, and documentation evidence.
+
+      Flag low-confidence and manual-review cases in a separate list.
+    capabilities:
+      mutates_state: true
+      writes_files: true
+    output_contract:
+      required_fields:
+        - cases_coded
+        - high_confidence_count
+        - manual_review_cases
+        - worksheet_paths
+
+  # ── Stage 4: Validate code combinations ───────────────────────────────────
+  validate-codes:
+    mode: agent
+    agent: code-validator
+    directive: |
+      Read all coding worksheets from data/output/worksheets/.
+      For each worksheet, validate the proposed code set:
+
+      1. Run NCCI edit checks — identify bundled code pairs that cannot be billed together
+         Reference: standard CCI edit logic patterns for same-provider same-day scenarios
+
+      2. Check clinical consistency:
+         - Age/sex constraints (verify patient demographics from worksheet)
+         - Diagnosis-procedure appropriateness (e.g., hysterectomy requires gynecologic dx)
+         - Mutually exclusive diagnosis pairs
+
+      3. Sequencing validation:
+         - Principal diagnosis follows UHDDS definition
+         - Secondary diagnoses meet reporting criteria (treated, monitored, affects care)
+
+      4. Documentation adequacy flags:
+         - Identify codes that require more specific documentation
+         - Note codes that will likely trigger payer queries
+
+      5. For each case output:
+         - validation_status: passed / warning / failed
+         - edit_failures: list of specific rules violated
+         - recommendations: corrected code set
+
+      Update each worksheet with validation_results section.
+      Write failed/warning cases to data/output/review_queue.json.
+    capabilities:
+      mutates_state: true
+      writes_files: true
+    decision_contract:
+      required_fields:
+        - verdict
+        - reasoning
+        - cases_passed
+        - cases_failed
+        - review_queue_count
+      valid_verdicts:
+        - approve
+        - escalate-review
+        - rework
+
+  # ── Stage 5: Route uncertain cases for manual review ──────────────────────
+  route-for-review:
+    mode: agent
+    agent: human-reviewer
+    directive: |
+      Read data/output/review_queue.json — this contains cases that failed validation
+      or were flagged as low-confidence/manual-review during coding.
+
+      For each case in the queue:
+      1. Summarize the clinical scenario and the specific coding question
+      2. List the candidate code options with pros/cons
+      3. Identify what additional documentation would resolve the ambiguity
+      4. Draft a provider query if clinical documentation clarification is needed
+         (use standard AHIMA/ACDIS query format)
+      5. Assign priority: urgent (>$5k claim impact or deadline <3 days) / standard / routine
+      6. Create a review task entry with tracking number
+
+      Write all review packages to data/output/review_packages/ as individual .json files.
+      Write a master review manifest to data/output/review_manifest.json with:
+        - total_cases
+        - urgent_count
+        - standard_count
+        - routine_count
+        - estimated_revenue_on_hold (sum of estimated claim values)
+
+      Log each review with timestamp and assigned tracking number for workflow tracking.
+    capabilities:
+      mutates_state: true
+      writes_files: true
+
+  # ── Stage 6: Human expert review gate ─────────────────────────────────────
+  coder-review-gate:
+    mode: manual
+    directive: |
+      Manual review required for flagged coding cases.
+
+      1. Open data/output/review_manifest.json to see the full queue
+      2. Review each case in data/output/review_packages/
+      3. For each case:
+         - Update "coder_decision" field with final code selection
+         - Add "review_notes" explaining your reasoning
+         - Set "status" to: approved / queried-provider / rejected
+      4. For provider queries: send the drafted query from review_packages/
+      5. Update the case worksheet with final approved codes
+
+      When all urgent cases are resolved, proceed to finalize.
+
+  # ── Stage 7: Generate coding worksheets ───────────────────────────────────
+  finalize-worksheets:
+    mode: command
+    directive: |
+      Consolidate all approved coding worksheets into final billing-ready format.
+    capabilities:
+      mutates_state: true
+      writes_files: true
+    command:
+      program: python3
+      args:
+        - "-c"
+        - |
+          import json, glob, os
+          from datetime import datetime
+
+          worksheet_dir = "data/output/worksheets"
+          final_dir = "data/output/final"
+          os.makedirs(final_dir, exist_ok=True)
+
+          all_cases = []
+          for wf in glob.glob(f"{worksheet_dir}/*_worksheet.json"):
+              with open(wf) as f:
+                  data = json.load(f)
+              # Only include validated cases
+              validation = data.get("validation_results", {})
+              if validation.get("validation_status") in ("passed", "warning"):
+                  final_codes = data.get("approved_codes") or data.get("proposed_codes", [])
+                  final_case = {
+                      "case_id": data.get("case_id"),
+                      "patient_id": data.get("patient_id"),
+                      "encounter_date": data.get("encounter_date"),
+                      "final_codes": final_codes,
+                      "validation_status": validation.get("validation_status"),
+                      "finalized_at": datetime.now().isoformat()
+                  }
+                  all_cases.append(final_case)
+                  # Write individual final worksheet
+                  case_id = data.get("case_id", "unknown")
+                  with open(f"{final_dir}/{case_id}_final.json", "w") as f:
+                      json.dump(final_case, f, indent=2)
+
+          # Summary
+          summary = {
+              "run_date": datetime.now().isoformat(),
+              "total_finalized": len(all_cases),
+              "cases": [c["case_id"] for c in all_cases]
+          }
+          with open(f"{final_dir}/_run_summary.json", "w") as f:
+              json.dump(summary, f, indent=2)
+          print(f"Finalized {len(all_cases)} coding worksheets")
+      cwd_mode: project_root
+      timeout_secs: 60
+
+  # ── Stage 8: Daily accuracy and productivity report ───────────────────────
+  generate-daily-report:
+    mode: agent
+    agent: accuracy-reporter
+    directive: |
+      Generate the daily coding productivity and accuracy report.
+
+      Gather statistics from today's run:
+      1. Read data/output/final/_run_summary.json for finalized case count
+      2. Read data/output/worksheets/ to count total cases coded and confidence distribution
+      3. Read data/output/review_manifest.json for review queue metrics
+      4. Read previous reports from data/output/reports/ to calculate trends
+
+      Compute key metrics:
+      - Total cases coded today
+      - First-pass rate (cases that passed validation without manual review)
+      - Code accuracy rate (high-confidence codes / total codes)
+      - Query rate (cases requiring provider queries / total cases)
+      - Cases held in review queue vs. finalized
+      - Top 5 code categories by volume
+      - Top 3 error patterns (most common validation failures)
+
+      Format as a clean markdown daily report and write to:
+        data/output/reports/daily_YYYY-MM-DD.md
+
+      Include an executive summary (3-4 bullets) at the top for HIM managers.
+    capabilities:
+      mutates_state: true
+      writes_files: true
+
+  # ── Monthly audit phase ────────────────────────────────────────────────────
+  monthly-accuracy-audit:
+    mode: agent
+    agent: accuracy-reporter
+    directive: |
+      Generate the monthly comprehensive coding accuracy audit report.
+
+      Read all daily reports from data/output/reports/daily_*.md
+      Read all finalized worksheets from data/output/final/
+
+      Compute monthly metrics:
+      - Total cases coded (month vs prior month)
+      - Overall accuracy rate (target: ≥ 95% per CMS guidelines)
+      - Code-specific error rates by ICD chapter and CPT category
+      - Query response rate and average resolution time
+      - DRG accuracy rate for inpatient cases
+      - Compliance risk flags: codes with >10% error rate need remediation plan
+      - Coder performance metrics (if coder IDs are tracked)
+
+      Write comprehensive audit report to:
+        data/output/reports/monthly_audit_YYYY-MM.md
+
+      Include:
+      - Executive dashboard (key KPIs vs. benchmarks)
+      - Error analysis with root cause categories
+      - Compliance risk assessment
+      - Training recommendations for high-error code categories
+      - Trending charts (ASCII) showing month-over-month performance
+    capabilities:
+      mutates_state: true
+      writes_files: true

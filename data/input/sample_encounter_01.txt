@@ -1,0 +1,33 @@
+ENCOUNTER NOTE
+Patient: Jane Doe  DOB: 1965-04-12  MRN: 12345678
+Date of Service: 2026-03-31  Provider: Dr. A. Smith, MD
+Facility: Anytown General Hospital  Type: Inpatient Discharge
+
+CHIEF COMPLAINT: Chest pain and shortness of breath
+
+HISTORY OF PRESENT ILLNESS:
+68-year-old female presenting with acute onset chest pain radiating to left arm,
+diaphoresis, and shortness of breath x 2 hours. History of hypertension and
+type 2 diabetes mellitus, well-controlled on metformin 1000mg BID and lisinopril 10mg daily.
+
+ASSESSMENT / IMPRESSION:
+1. Acute ST-elevation myocardial infarction (STEMI) — anterior wall
+2. Type 2 diabetes mellitus without complications
+3. Essential hypertension
+4. Possible acute kidney injury secondary to contrast administration
+
+PROCEDURES PERFORMED:
+1. Emergency left heart catheterization with percutaneous coronary intervention (PCI)
+   to the left anterior descending (LAD) artery — drug-eluting stent placed
+2. 12-lead ECG interpretation
+3. Troponin monitoring x 3
+
+MEDICATIONS:
+- Aspirin 325mg loading dose
+- Ticagrelor 180mg loading dose
+- Heparin IV drip
+- Metformin 1000mg BID (home medication, held during admission)
+- Lisinopril 10mg daily (home medication)
+
+DISCHARGE DISPOSITION: Home with cardiac rehab follow-up
+LENGTH OF STAY: 3 days

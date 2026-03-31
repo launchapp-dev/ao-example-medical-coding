@@ -1,0 +1,42 @@
+{
+  "version": "CPT 2026",
+  "note": "Sample subset for demonstration — full CPT list requires AMA license in production",
+  "codes": [
+    {
+      "code": "92928",
+      "description": "Percutaneous transcatheter placement of intracoronary stent(s), with coronary angioplasty when performed; single major coronary artery or branch",
+      "category": "Cardiovascular",
+      "facility_only": true
+    },
+    {
+      "code": "93454",
+      "description": "Catheter placement in coronary artery(s) for coronary angiography, including intraprocedural injection(s) for coronary angiography, imaging supervision and interpretation; with left heart catheterization",
+      "category": "Cardiovascular",
+      "facility_only": false
+    },
+    {
+      "code": "93000",
+      "description": "Electrocardiogram, routine ECG with at least 12 leads; with interpretation and report",
+      "category": "Cardiovascular",
+      "facility_only": false
+    },
+    {
+      "code": "99213",
+      "description": "Office or other outpatient visit, established patient, low level of medical decision making",
+      "category": "E&M",
+      "facility_only": false
+    },
+    {
+      "code": "99214",
+      "description": "Office or other outpatient visit, established patient, moderate level of medical decision making",
+      "category": "E&M",
+      "facility_only": false
+    },
+    {
+      "code": "99215",
+      "description": "Office or other outpatient visit, established patient, high level of medical decision making",
+      "category": "E&M",
+      "facility_only": false
+    }
+  ]
+}

@@ -1,0 +1,63 @@
+{
+  "version": "ICD-10-CM FY2026",
+  "note": "Sample subset for demonstration — replace with full CMS tabular list in production",
+  "codes": [
+    {
+      "code": "I21.09",
+      "description": "ST elevation (STEMI) myocardial infarction involving other coronary artery of anterior wall",
+      "category": "I21",
+      "chapter": "IX - Diseases of the Circulatory System",
+      "is_mcc": true
+    },
+    {
+      "code": "I21.02",
+      "description": "ST elevation (STEMI) myocardial infarction involving left anterior descending coronary artery",
+      "category": "I21",
+      "chapter": "IX - Diseases of the Circulatory System",
+      "is_mcc": true
+    },
+    {
+      "code": "E11.9",
+      "description": "Type 2 diabetes mellitus without complications",
+      "category": "E11",
+      "chapter": "IV - Endocrine, Nutritional and Metabolic Diseases",
+      "is_cc": true
+    },
+    {
+      "code": "I10",
+      "description": "Essential (primary) hypertension",
+      "category": "I10",
+      "chapter": "IX - Diseases of the Circulatory System",
+      "is_cc": false
+    },
+    {
+      "code": "N17.9",
+      "description": "Acute kidney failure, unspecified",
+      "category": "N17",
+      "chapter": "XIV - Diseases of the Genitourinary System",
+      "is_mcc": true
+    },
+    {
+      "code": "M54.5",
+      "description": "Low back pain",
+      "category": "M54",
+      "chapter": "XIII - Diseases of the Musculoskeletal System",
+      "is_cc": false
+    },
+    {
+      "code": "M51.16",
+      "description": "Intervertebral disc degeneration, lumbar region",
+      "category": "M51",
+      "chapter": "XIII - Diseases of the Musculoskeletal System",
+      "is_cc": false
+    },
+    {
+      "code": "R73.09",
+      "description": "Other abnormal glucose",
+      "category": "R73",
+      "chapter": "XVIII - Symptoms, Signs and Abnormal Findings",
+      "is_cc": false,
+      "note": "Use for suspected/unconfirmed diabetes until diagnosis confirmed"
+    }
+  ]
+}

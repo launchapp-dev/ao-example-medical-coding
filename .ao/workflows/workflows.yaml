@@ -1,0 +1,65 @@
+default_workflow_ref: daily-coding-batch
+
+workflows:
+  # Main workflow: process a batch of clinical notes end-to-end
+  - id: daily-coding-batch
+    name: "Daily Medical Coding Batch"
+    description: >
+      Full coding pipeline — parse clinical notes, extract entities, map ICD-10-CM/CPT codes,
+      validate combinations, route uncertain cases for review, finalize worksheets, report.
+    phases:
+      - parse-clinical-notes
+      - extract-clinical-entities
+      - map-to-codes
+      - validate-codes:
+          on_verdict:
+            approve:
+              target: finalize-worksheets
+            escalate-review:
+              target: route-for-review
+            rework:
+              target: extract-clinical-entities
+          max_rework_attempts: 2
+      - route-for-review
+      - coder-review-gate
+      - finalize-worksheets
+      - generate-daily-report
+    post_success:
+      merge:
+        strategy: squash
+        target_branch: main
+        create_pr: true
+        auto_merge: true
+        cleanup_worktree: true
+
+  # Lightweight workflow: just parse and code a single urgent case
+  - id: urgent-case-coding
+    name: "Urgent Single Case Coding"
+    description: >
+      Fast-track coding for a single high-priority case needing same-day billing submission.
+      Skips batch parsing — assumes note is already placed in data/input/.
+    phases:
+      - parse-clinical-notes
+      - extract-clinical-entities
+      - map-to-codes
+      - validate-codes:
+          on_verdict:
+            approve:
+              target: finalize-worksheets
+            escalate-review:
+              target: route-for-review
+            rework:
+              target: map-to-codes
+          max_rework_attempts: 3
+      - route-for-review
+      - coder-review-gate
+      - finalize-worksheets
+
+  # Monthly audit workflow — triggered by schedule
+  - id: monthly-audit
+    name: "Monthly Coding Accuracy Audit"
+    description: >
+      Aggregates all daily reports and finalized worksheets to produce
+      comprehensive monthly accuracy metrics and compliance assessment.
+    phases:
+      - monthly-accuracy-audit

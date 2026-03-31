@@ -1,0 +1,12 @@
+schedules:
+  # Run daily coding batch every weekday at 6 AM (before coders arrive)
+  - id: daily-coding-batch-schedule
+    cron: "0 6 * * 1-5"
+    workflow_ref: daily-coding-batch
+    enabled: true
+
+  # Monthly audit on the first day of each month at 7 AM
+  - id: monthly-audit-schedule
+    cron: "0 7 1 * *"
+    workflow_ref: monthly-audit
+    enabled: true
